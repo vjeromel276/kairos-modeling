@@ -74,7 +74,7 @@ def main():
                     date,
                     closeadj,
                     LEAD(closeadj, 5) OVER (PARTITION BY ticker ORDER BY date) AS price_5d_fwd
-                FROM sep
+                FROM sep_base
                 WHERE date BETWEEN '{args.start_date}' AND '{args.end_date}'
             )
             SELECT 

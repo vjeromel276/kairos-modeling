@@ -1,0 +1,31 @@
+# Kairos — Python dependencies (pip/uv equivalent of conda_env.yaml)
+# Built from the third-party imports actually used in scripts/.
+# Pinned to the major versions the project was developed on (Python 3.11, numpy 1.x,
+# pandas 2.x). Upgrade majors deliberately, one at a time, not as part of a rebuild.
+#
+# Setup:
+#   uv venv --python 3.11 .venv
+#   source .venv/bin/activate
+#   uv pip install -r requirements.txt
+
+# Data
+duckdb>=1.1,<2
+numpy>=1.26,<2.0          # conda_env.yaml pins numpy<2.0
+pandas>=2.2,<3            # pandas 3 changes copy/str dtype defaults
+scipy>=1.11,<2
+pyyaml>=6.0
+requests>=2.31
+
+# ML
+xgboost>=2.1,<3
+scikit-learn>=1.5,<2
+optuna>=3.6,<5
+shap>=0.45
+
+# Calendars / trading
+pandas_market_calendars>=4.4
+alpaca-trade-api>=3.0
+
+# Utilities
+matplotlib>=3.8,<4
+tqdm>=4.66
