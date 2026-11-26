@@ -75,14 +75,14 @@ def build_institutional_factors(con: duckdb.DuckDBPyConnection) -> None:
         WITH sf3_filtered AS (
             SELECT
                 s.ticker,
-                s.investorname,
-                s.calendardate::DATE AS calendardate,
+                s.investorid,
+                s.date::DATE AS calendardate,
                 s.value,
                 s.units               AS shares
             FROM sf3 s
             JOIN __inst_universe_tickers u
               ON s.ticker = u.ticker
-            WHERE s.calendardate IS NOT NULL
+            WHERE s.date IS NOT NULL
         ),
         by_quarter AS (
             SELECT
@@ -92,7 +92,7 @@ def build_institutional_factors(con: duckdb.DuckDBPyConnection) -> None:
                 MAX(calendardate)::DATE AS report_date,
                 SUM(value) AS tot_value,
                 SUM(shares) AS tot_shares,
-                COUNT(DISTINCT investorname) AS num_inst
+                COUNT(DISTINCT investorid) AS num_inst
             FROM sf3_filtered
             GROUP BY ticker, DATE_TRUNC('quarter', calendardate)
         ),

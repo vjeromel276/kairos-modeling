@@ -272,8 +272,7 @@ def main():
             COUNT(*) as total_rows,
             COUNT(DISTINCT ticker) as n_tickers,
             MIN(date) as min_date,
-            MAX(date) as max_date,
-            AVG(alpha_composite_v5) as avg_alpha_v5
+            MAX(date) as max_date
         FROM feat_matrix_v2
     """).fetchdf()
     print(validation.to_string())

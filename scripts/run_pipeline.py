@@ -92,6 +92,11 @@ PIPELINE = {
         "name": "Composites (Base)",
         "scripts": [
             # Long composite
+            # v1 builds feat_composite_long, which v2 reads; it was missing from
+            # the pipeline (only worked when an old table already existed).
+            ("scripts/features/build_composite_long.py", ["--db", "{db}"]),
+            # builds feat_value, also read by v2; was likewise missing
+            ("scripts/features/value_features.py", ["--db", "{db}"]),
             ("scripts/features/build_composite_long_v2.py", ["--db", "{db}"]),
             # Academic composite factors (creates feat_composite_academic)
             ("scripts/features/build_academic_composite_factors.py", ["--db", "{db}"]),
@@ -154,7 +159,10 @@ def list_pipeline():
 
 def run_script(script_path: str, args: list, dry_run: bool = False) -> bool:
     """Run a single Python script with arguments."""
-    cmd = ["python", script_path] + args
+    # Use the interpreter running this orchestrator (e.g. .venv/bin/python), not
+    # whatever "python" is on PATH: if none is, FileNotFoundError below would
+    # silently "skip" every script and report success.
+    cmd = [sys.executable, script_path] + args
     cmd_str = " ".join(cmd)
 
     if dry_run:

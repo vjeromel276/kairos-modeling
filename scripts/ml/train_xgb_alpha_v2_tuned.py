@@ -104,6 +104,11 @@ PURGE_DAYS = 5
 # TUNED HYPERPARAMETERS (from Optuna Trial 78)
 # =============================================================================
 
+# Train on the GPU when this XGBoost build has CUDA (GB10), else CPU.
+# Override with KAIROS_XGB_DEVICE=cpu|cuda.
+XGB_DEVICE = os.environ.get("KAIROS_XGB_DEVICE",
+                            "cuda" if xgb.build_info().get("USE_CUDA") else "cpu")
+
 XGB_PARAMS_REG = {
     'learning_rate': 0.0996,       # was 0.03
     'max_depth': 4,                # unchanged
@@ -114,6 +119,7 @@ XGB_PARAMS_REG = {
     'min_child_weight': 408,       # was 100
     'objective': 'reg:squarederror',
     'tree_method': 'hist',
+    'device': XGB_DEVICE,
     'random_state': 42,
     'n_jobs': -1,
 }
@@ -129,6 +135,7 @@ XGB_PARAMS_CLF = {
     'objective': 'binary:logistic',
     'eval_metric': 'auc',
     'tree_method': 'hist',
+    'device': XGB_DEVICE,
     'random_state': 42,
     'n_jobs': -1,
 }
@@ -414,8 +421,11 @@ def generate_shap_analysis(model_reg, model_clf, df: pd.DataFrame, output_dir: P
         matplotlib.use('Agg')
         import matplotlib.pyplot as plt
         
-        explainer_reg = shap.TreeExplainer(model_reg)
-        shap_values_reg = explainer_reg.shap_values(X_sample)
+        # SHAP values computed by XGBoost itself (runs on the GPU). shap.TreeExplainer
+        # can't parse XGBoost 3.x models ("could not convert string to float");
+        # shap is still used for the plots below.
+        contribs = model_reg.get_booster().predict(xgb.DMatrix(X_sample), pred_contribs=True)
+        shap_values_reg = contribs[:, :-1]  # last column is the bias term
         
         plt.figure(figsize=(12, 8))
         shap.summary_plot(shap_values_reg, X_sample, show=False)

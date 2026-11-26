@@ -341,12 +341,16 @@ def main():
             logger.info("COMPARISON: OLD vs NEW")
             logger.info("=" * 70)
             
+            # On a fresh database there is no previous table to compare against.
+            has_backup = con.execute(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'feat_fundamental_backup'"
+            ).fetchone()[0] > 0
             old_coverage = con.execute("""
                 SELECT COUNT(*) as matched
                 FROM sep_base_academic s
                 LEFT JOIN feat_fundamental_backup f ON s.ticker = f.ticker AND s.date = f.date
                 WHERE s.date >= '2015-01-01' AND f.date IS NOT NULL
-            """).fetchone()[0]
+            """).fetchone()[0] if has_backup else 0
             
             new_coverage = con.execute("""
                 SELECT COUNT(*) as matched

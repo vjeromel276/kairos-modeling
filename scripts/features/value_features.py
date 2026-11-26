@@ -70,19 +70,22 @@ def build_value(con: duckdb.DuckDBPyConnection) -> None:
         FROM __val_quarterly_raw
     """)
 
-    # 3) Expand to daily with metrics price
+    # 3) Expand to daily with the actual (unadjusted) close on each date.
+    # Previously joined the `metrics` table, which SHARADAR's export now provides
+    # as a latest-only snapshot (one row per ticker), so it can't supply history.
+    # closeunadj matches tbvps, which is an as-reported per-share figure.
     df = con.execute("""
         SELECT
             m.ticker,
             m.date,
-            m.price,
+            m.closeunadj AS price,
             q.tbvps
         FROM __val_quarterly_effective q
-        JOIN metrics m
+        JOIN sep_base_academic m
           ON m.ticker = q.ticker
          AND m.date >= q.effective_from
          AND (q.next_effective_from IS NULL OR m.date < q.next_effective_from)
-        WHERE m.price IS NOT NULL
+        WHERE m.closeunadj IS NOT NULL
           AND q.tbvps IS NOT NULL
     """).fetchdf()
 
