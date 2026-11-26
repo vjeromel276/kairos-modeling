@@ -3,14 +3,16 @@
 scripts/export_base_parquet.py
 ==============================
 Export the raw SHARADAR tables from data/kairos.duckdb into the read-only
-base data layer: data/base/<table>.parquet (+ data/base/manifest.json).
+base data layer shared by every repo in ~/projects/quant/:
+$QUANT_DATA_DIR/base/<table>.parquet (+ manifest.json). QUANT_DATA_DIR
+defaults to the "data" directory next to this repo (~/projects/quant/data).
 
-Why: projects under projects/ must never modify base data, and DuckDB allows
+Why: research repos (e.g. ../quant-ranker) must never modify base data, and DuckDB allows
 only one process to hold a database file for writing. Parquet files can be
 read by any number of processes at once, so every project (and the legacy
 pipeline) can read the same base data concurrently without lock conflicts.
 
-Only this script writes data/base/. Re-run it after a data sync.
+Only this script writes the base layer. Re-run it after a data sync.
 
 Each file is written to <table>.parquet.tmp and renamed into place, so a
 reader never sees a half-written file.
@@ -23,6 +25,7 @@ Usage:
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from datetime import datetime
@@ -32,6 +35,8 @@ import duckdb
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = PROJECT_ROOT / "logs"
+# Shared data for all repos in ~/projects/quant/ (sibling "data" dir), overridable.
+QUANT_DATA_DIR = Path(os.environ.get("QUANT_DATA_DIR", PROJECT_ROOT.parent / "data"))
 
 # Raw SHARADAR tables -> sort order (clusters rows so per-ticker/date reads skip data).
 BASE_TABLES = {
@@ -83,7 +88,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--db", default=str(PROJECT_ROOT / "data" / "kairos.duckdb"))
-    parser.add_argument("--out-dir", default=str(PROJECT_ROOT / "data" / "base"))
+    parser.add_argument("--out-dir", default=str(QUANT_DATA_DIR / "base"))
     parser.add_argument("--tables", nargs="+", choices=list(BASE_TABLES), default=list(BASE_TABLES))
     args = parser.parse_args()
 
@@ -138,7 +143,7 @@ def main() -> int:
 
     con.close()
     manifest_path.write_text(json.dumps(manifest, indent=2))
-    logger.info(f"Manifest: {manifest_path.relative_to(PROJECT_ROOT)}")
+    logger.info(f"Manifest: {manifest_path}")
     if failed:
         logger.error(f"Failed: {' '.join(failed)}")
         return 1

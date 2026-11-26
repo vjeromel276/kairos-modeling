@@ -15,13 +15,14 @@ initial full load.
 Flow per table:
   1. GET /datatables/SHARADAR/{TABLE}.json?qopts.export=true
   2. Wait (re-requesting) until file.status == "fresh"
-  3. Stream the zip from the signed link to original_data/zips/{db_table}.zip
-  4. Extract the CSV to original_data/{db_table}.csv
+  3. Stream the zip from the signed link to $QUANT_DATA_DIR/sharadar/zips/{db_table}.zip
+     (shared raw backup; QUANT_DATA_DIR defaults to ~/projects/quant/data)
+  4. Extract the CSV to original_data/{db_table}.csv (transient, this repo)
 
 Then load into DuckDB with the existing loader:
   python scripts/refresh_duckdb.py --db data/kairos.duckdb --reload --csv-dir original_data
 (That loader names each table after the CSV file and deletes the CSV after
-loading; the zips stay in original_data/zips/ as the raw backup.)
+loading; the zips stay in $QUANT_DATA_DIR/sharadar/zips/ as the raw backup.)
 
 Limits (Nasdaq): exporter calls are capped at 60/hour; the signed link is
 valid for 30 minutes. Both are handled here.
@@ -50,6 +51,8 @@ import requests
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = PROJECT_ROOT / "logs"
+# Shared data for all repos in ~/projects/quant/ (sibling "data" dir), overridable.
+QUANT_DATA_DIR = Path(os.environ.get("QUANT_DATA_DIR", PROJECT_ROOT.parent / "data"))
 API_KEY_ENV = "NASDAQ_DATA_LINK_API_KEY"
 BASE_URL = "https://data.nasdaq.com/api/v3/datatables/SHARADAR"
 
@@ -188,8 +191,8 @@ def extract_csv(zip_path: Path, csv_path: Path) -> int:
 
 
 def download_table(session: requests.Session, table: str, db_table: str, api_key: str,
-                   out_dir: Path, force: bool) -> dict:
-    zip_path = out_dir / "zips" / f"{db_table}.zip"
+                   out_dir: Path, zips_dir: Path, force: bool) -> dict:
+    zip_path = zips_dir / f"{db_table}.zip"
     csv_path = out_dir / f"{db_table}.csv"
     result = {"table": table, "db_table": db_table, "status": "failed"}
 
@@ -213,7 +216,7 @@ def download_table(session: requests.Session, table: str, db_table: str, api_key
                     raise
                 # signed link may have expired (30 min); ask for a new one
                 f = wait_for_fresh(session, table, api_key)["file"]
-        logger.info(f"{table}: zip {size / 1e6:,.1f} MB -> {zip_path.relative_to(PROJECT_ROOT)}")
+        logger.info(f"{table}: zip {size / 1e6:,.1f} MB -> {zip_path}")
 
     rows = extract_csv(zip_path, csv_path)
     result.update(status="ok", rows=rows, zip_mb=round(zip_path.stat().st_size / 1e6, 1),
@@ -229,6 +232,8 @@ def main() -> int:
     parser.add_argument("--tables", nargs="+", choices=list(TABLES), default=list(TABLES))
     parser.add_argument("--out-dir", default=str(PROJECT_ROOT / "original_data"))
     parser.add_argument("--force", action="store_true", help="re-download zips that already exist")
+    parser.add_argument("--zips-dir", default=str(QUANT_DATA_DIR / "sharadar" / "zips"),
+                        help="where raw export zips are kept (shared across quant repos)")
     args = parser.parse_args()
 
     log_file = setup_logging()
@@ -240,21 +245,23 @@ def main() -> int:
         return 1
 
     out_dir = Path(args.out_dir)
-    (out_dir / "zips").mkdir(parents=True, exist_ok=True)
+    zips_dir = Path(args.zips_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zips_dir.mkdir(parents=True, exist_ok=True)
 
     results = []
     with requests.Session() as session:
         for table in args.tables:
             t0 = time.time()
             try:
-                res = download_table(session, table, TABLES[table], api_key, out_dir, args.force)
+                res = download_table(session, table, TABLES[table], api_key, out_dir, zips_dir, args.force)
             except Exception as e:  # keep going; report at the end
                 logger.error(f"{table}: FAILED - {e}")
                 res = {"table": table, "db_table": TABLES[table], "status": "failed", "error": str(e)}
             res["seconds"] = round(time.time() - t0)
             results.append(res)
 
-    manifest = out_dir / f"manifest_{datetime.now():%Y%m%d_%H%M%S}.json"
+    manifest = zips_dir.parent / f"manifest_{datetime.now():%Y%m%d_%H%M%S}.json"
     manifest.write_text(json.dumps(results, indent=2))
 
     logger.info("")
@@ -263,7 +270,7 @@ def main() -> int:
         logger.info(f"{r['table']:12s} {r['db_table']:12s} {r['status']:7s} "
                     f"{r.get('rows', 0):>14,} {r.get('csv_mb', 0):>10,}")
     failed = [r["table"] for r in results if r["status"] != "ok"]
-    logger.info(f"Manifest: {manifest.relative_to(PROJECT_ROOT)}")
+    logger.info(f"Manifest: {manifest}")
     if failed:
         logger.error(f"Failed tables: {' '.join(failed)}")
         return 1
