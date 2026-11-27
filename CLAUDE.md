@@ -235,6 +235,7 @@ docs/
 4. `docs/KAIROS_PIPELINE_GUIDE.md` - Comprehensive consolidated documentation
 5. `scripts/build_feature_matrix_v2.py` - Final feature assembly
 6. `scripts/ml/generate_ml_predictions_v2_tuned.py` - ML alpha signal generation
+7. `docs/GB10_REBUILD_2026-11.md` - **History of the Nov 2026 rebuild on the GB10**: what broke, fixes, decisions, baseline numbers, open items
 
 ## Conventions
 
