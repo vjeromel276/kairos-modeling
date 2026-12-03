@@ -8,9 +8,8 @@ exporter (qopts.export=true), for building data/kairos.duckdb from scratch.
 Why the exporter: SHARADAR is served from Nasdaq's "big data backend". Cursor
 pagination (qopts.cursor_id) against it returns HTTP 500 after a page or two,
 and Nasdaq's Tables API docs say to use the exporter for these datasets
-regardless of size. The incremental sync scripts (smart_data_sync.py,
-refresh_duckdb_v2.py) are fine for small daily deltas; this script is for the
-initial full load.
+regardless of size. This script is for the initial full load; for daily updates
+use smart_data_sync_v2.py, which reuses the functions here.
 
 Flow per table:
   1. GET /datatables/SHARADAR/{TABLE}.json?qopts.export=true
@@ -111,13 +110,17 @@ def _respect_export_rate_limit() -> None:
 
 
 def request_export(session: requests.Session, table: str, api_key: str) -> dict:
-    """One exporter call. Returns the datatable_bulk_download dict."""
+    """One exporter call. Returns the datatable_bulk_download dict.
+
+    The key goes in a header, not the URL, so it can't leak through error messages.
+    """
     for attempt in range(1, 6):
         _respect_export_rate_limit()
         try:
             resp = session.get(
                 f"{BASE_URL}/{table}.json",
-                params={"qopts.export": "true", "api_key": api_key},
+                params={"qopts.export": "true"},
+                headers={"X-Api-Token": api_key},
                 timeout=120,
             )
         except requests.RequestException as e:
@@ -131,7 +134,8 @@ def request_export(session: requests.Session, table: str, api_key: str) -> dict:
     raise RuntimeError(f"{table}: exporter request failed after 5 attempts")
 
 
-def wait_for_fresh(session: requests.Session, table: str, api_key: str) -> dict:
+def wait_for_fresh(session: requests.Session, table: str, api_key: str,
+                   poll_seconds: int = POLL_SECONDS) -> dict:
     """Re-request the export until status is 'fresh'. Returns the final payload."""
     started = time.time()
     while True:
@@ -148,9 +152,9 @@ def wait_for_fresh(session: requests.Session, table: str, api_key: str) -> dict:
                                f"using previous snapshot {f.get('data_snapshot_time')}")
                 return payload
             raise RuntimeError(f"{table}: export not ready after {int(waited)}s (status={status})")
-        logger.info(f"  {table}: status '{status}', checking again in {POLL_SECONDS}s "
+        logger.info(f"  {table}: status '{status}', checking again in {poll_seconds}s "
                     f"({int(waited)}s waited)")
-        time.sleep(POLL_SECONDS)
+        time.sleep(poll_seconds)
 
 
 def stream_download(session: requests.Session, url: str, dest: Path) -> int:

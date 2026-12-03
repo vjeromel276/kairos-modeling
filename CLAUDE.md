@@ -72,10 +72,12 @@ Needs `NASDAQ_DATA_LINK_API_KEY` in the environment. Cursor pagination returns H
 .venv/bin/python scripts/export_base_parquet.py         # writes the shared ../data/base/*.parquet
 ```
 
-### Data: incremental sync (daily deltas)
+### Data: daily sync
+
+Replaces each raw table with SHARADAR's current full export (about 3 minutes for all 14). Safe to re-run any time; a failed table is left unchanged. Reads the API key from the environment or `.env`, logs to `logs/`. Don't use the older `smart_data_sync.py`: it has the paging bug (cursors are single-use) and appends duplicate SF1 rows.
 
 ```bash
-.venv/bin/python scripts/smart_data_sync.py --db data/kairos.duckdb
+.venv/bin/python scripts/smart_data_sync_v2.py --db data/kairos.duckdb
 .venv/bin/python scripts/export_base_parquet.py         # refresh the shared base layer afterwards
 ```
 
@@ -202,7 +204,7 @@ scripts/
 ├── download_sharadar_bulk.py    # Full SHARADAR download (bulk exporter)
 ├── refresh_duckdb.py            # Load downloaded CSVs into DuckDB (--reload)
 ├── export_base_parquet.py       # Raw tables -> shared ../data/base/*.parquet
-├── smart_data_sync.py           # Incremental API sync (daily deltas)
+├── smart_data_sync_v2.py        # Daily sync: full-table replace via the bulk exporter
 ├── features/                    # Feature engineering (30+ scripts)
 ├── ml/                          # ML model training and prediction
 │   └── outputs/                 # Trained models, CV results, SHAP plots (gitignored)
